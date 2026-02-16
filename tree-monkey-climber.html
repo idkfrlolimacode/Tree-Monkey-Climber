@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tree Monkey Climber</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --bark:#2C1A0E;--moss:#3D5C2A;--canopy:#1E3A10;--leaf:#5A8C35;
+  --sky:#A8CC78;--cream:#F4EFE4;--sand:#DDD4BC;--gold:#C8901E;
+  --beg:#3D8B5F;--int:#B07E1A;--adv:#B84820;--exp:#7A1818;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'DM Sans',sans-serif;background:var(--bark);color:var(--cream);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+/* HEADER */
+header{background:var(--bark);border-bottom:3px solid var(--moss);padding:10px 18px;display:flex;align-items:center;gap:12px;flex-shrink:0;z-index:1000;box-shadow:0 3px 16px rgba(0,0,0,0.4);}
+.logo{font-size:1.7rem;}
+header h1{font-family:'Playfair Display',serif;font-size:1.3rem;color:var(--cream);}
+header .sub{font-family:'DM Mono',monospace;font-size:0.62rem;color:var(--sky);letter-spacing:0.14em;text-transform:uppercase;}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.stats-pill{background:rgba(255,255,255,0.07);border:1px solid rgba(168,204,120,0.25);border-radius:20px;padding:4px 12px;font-size:0.75rem;color:var(--sky);display:flex;gap:14px;}
+.stats-pill span b{color:var(--cream);}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:#555;display:inline-block;margin-right:4px;transition:background 0.3s;}
+.sync-dot.ok{background:#5A8C35;} .sync-dot.busy{background:#C8901E;animation:pulse 0.8s infinite;} .sync-dot.err{background:#B84820;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+/* LAYOUT */
+.app-body{display:flex;flex:1;overflow:hidden;}
+
+/* SIDEBAR */
+.sidebar{width:290px;flex-shrink:0;background:#1A0F06;border-right:2px solid var(--moss);display:flex;flex-direction:column;overflow:hidden;}
+.sb-top{padding:12px;border-bottom:1px solid rgba(168,204,120,0.15);display:flex;flex-direction:column;gap:8px;}
+.srch{position:relative;}
+.srch input{width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(168,204,120,0.2);border-radius:7px;padding:8px 10px 8px 32px;color:var(--cream);font-family:'DM Sans',sans-serif;font-size:0.82rem;outline:none;}
+.srch input::placeholder{color:#555;}
+.srch input:focus{border-color:var(--leaf);}
+.srch-ico{position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:0.45;font-size:0.8rem;}
+.flt-row{display:flex;gap:6px;}
+.flt-row select{flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(168,204,120,0.2);border-radius:6px;color:var(--cream);font-family:'DM Sans',sans-serif;font-size:0.75rem;padding:6px 7px;outline:none;cursor:pointer;}
+.flt-row select option{background:#1A0F06;}
+.tree-list{flex:1;overflow-y:auto;padding:8px;}
+.tree-list::-webkit-scrollbar{width:4px;}
+.tree-list::-webkit-scrollbar-thumb{background:var(--moss);border-radius:2px;}
+.ti{background:rgba(255,255,255,0.05);border:1px solid rgba(168,204,120,0.12);border-radius:9px;padding:10px 12px;margin-bottom:7px;cursor:pointer;transition:all 0.15s;}
+.ti:hover{background:rgba(90,140,53,0.15);border-color:rgba(168,204,120,0.35);}
+.ti.active{background:rgba(90,140,53,0.25);border-color:var(--leaf);}
+.ti-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:4px;}
+.ti-name{font-family:'Playfair Display',serif;font-size:0.9rem;color:var(--cream);line-height:1.2;flex:1;}
+.ti-loc{font-size:0.7rem;color:#777;font-style:italic;}
+.rk{flex-shrink:0;font-size:0.62rem;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;padding:2px 7px;border-radius:10px;color:#fff;}
+.rk-Beginner{background:var(--beg);}.rk-Intermediate{background:var(--int);}.rk-Advanced{background:var(--adv);}.rk-Expert{background:var(--exp);}
+.ti-meta{font-size:0.7rem;color:#666;display:flex;gap:8px;flex-wrap:wrap;}
+.ti-stars{color:var(--gold);font-size:0.75rem;}
+.sb-foot{padding:12px;border-top:1px solid rgba(168,204,120,0.15);}
+.btn-add{width:100%;background:var(--leaf);color:#fff;border:none;border-radius:8px;padding:10px;font-family:'DM Sans',sans-serif;font-size:0.88rem;font-weight:600;cursor:pointer;transition:background 0.15s;display:flex;align-items:center;justify-content:center;gap:7px;}
+.btn-add:hover{background:var(--moss);}
+.btn-add:disabled{background:#333;cursor:not-allowed;color:#666;}
+
+/* MAP */
+.map-wrap{flex:1;position:relative;}
+#map{width:100%;height:100%;}
+.map-hint{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:rgba(20,10,4,0.88);color:var(--sky);font-size:0.74rem;padding:7px 16px;border-radius:20px;border:1px solid rgba(168,204,120,0.3);pointer-events:none;z-index:500;white-space:nowrap;backdrop-filter:blur(4px);transition:opacity 0.5s;font-family:'DM Mono',monospace;letter-spacing:0.06em;}
+.pinning-cursor #map{cursor:crosshair!important;}
+
+/* LOADING OVERLAY */
+.loading-screen{position:absolute;inset:0;background:rgba(20,10,4,0.82);z-index:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;backdrop-filter:blur(3px);}
+.loading-screen.hidden{display:none;}
+.loading-spinner{width:36px;height:36px;border:3px solid rgba(90,140,53,0.25);border-top-color:var(--leaf);border-radius:50%;animation:spin 0.8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-screen p{font-family:'DM Mono',monospace;font-size:0.75rem;color:var(--sky);letter-spacing:0.1em;}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;right:24px;background:#1E1208;border:1px solid rgba(90,140,53,0.4);border-radius:10px;padding:10px 16px;font-size:0.82rem;color:var(--cream);z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.4);transform:translateY(10px);opacity:0;transition:all 0.25s;pointer-events:none;}
+.toast.show{transform:translateY(0);opacity:1;}
+.toast.err{border-color:rgba(180,60,60,0.5);color:#e08080;}
+
+/* MODAL */
+.overlay{display:none;position:fixed;inset:0;background:rgba(10,5,2,0.78);z-index:2000;align-items:center;justify-content:center;backdrop-filter:blur(5px);padding:16px;}
+.overlay.open{display:flex;}
+.modal{background:#1E1208;border:1px solid rgba(90,140,53,0.4);border-radius:16px;width:100%;max-width:540px;max-height:92vh;overflow-y:auto;box-shadow:0 28px 90px rgba(0,0,0,0.6);animation:rise 0.22s ease;}
+@keyframes rise{from{transform:translateY(22px);opacity:0}to{transform:translateY(0);opacity:1}}
+.modal::-webkit-scrollbar{width:4px;}
+.modal::-webkit-scrollbar-thumb{background:var(--moss);border-radius:2px;}
+.mhd{background:var(--bark);padding:18px 22px;border-radius:16px 16px 0 0;border-bottom:2px solid var(--moss);display:flex;align-items:center;gap:10px;}
+.mhd h2{font-family:'Playfair Display',serif;font-size:1.2rem;flex:1;}
+.coord-tag{font-family:'DM Mono',monospace;font-size:0.66rem;color:var(--sky);background:rgba(168,204,120,0.1);padding:3px 8px;border-radius:6px;border:1px solid rgba(168,204,120,0.2);}
+.btn-x{background:none;border:none;color:#666;font-size:1.3rem;cursor:pointer;padding:0 4px;line-height:1;}
+.btn-x:hover{color:var(--cream);}
+.mbody{padding:20px 22px;}
+.fg{margin-bottom:14px;}
+.fg label{display:block;font-size:0.72rem;font-weight:600;color:var(--sky);text-transform:uppercase;letter-spacing:0.09em;margin-bottom:5px;}
+.fg label .opt{font-weight:400;color:#555;text-transform:none;letter-spacing:0;}
+.fg input,.fg select,.fg textarea{width:100%;background:rgba(255,255,255,0.06);border:1.5px solid rgba(168,204,120,0.18);border-radius:8px;padding:9px 11px;color:var(--cream);font-family:'DM Sans',sans-serif;font-size:0.88rem;outline:none;transition:border-color 0.15s;}
+.fg input::placeholder,.fg textarea::placeholder{color:#555;}
+.fg input:focus,.fg select:focus,.fg textarea:focus{border-color:var(--leaf);}
+.fg select option{background:#1A0F06;}
+.fg textarea{resize:vertical;min-height:70px;}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.rate-box{background:rgba(255,255,255,0.03);border:1px solid rgba(168,204,120,0.12);border-radius:10px;padding:14px;margin-bottom:14px;}
+.rate-box h4{font-size:0.72rem;color:var(--sky);text-transform:uppercase;letter-spacing:0.1em;font-weight:600;margin-bottom:10px;}
+.cr{display:flex;align-items:center;gap:7px;margin-bottom:8px;font-size:0.82rem;}
+.cr-lbl{width:108px;color:#888;flex-shrink:0;}
+.cr select{flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(168,204,120,0.15);border-radius:6px;color:var(--cream);font-family:'DM Sans',sans-serif;font-size:0.78rem;padding:5px 7px;outline:none;cursor:pointer;}
+.cr select option{background:#1A0F06;}
+.cr-sep{color:#444;font-size:0.8rem;}
+.star-row{display:flex;gap:5px;}
+.star{font-size:1.25rem;cursor:pointer;color:#333;transition:color 0.1s;}
+.star.lit{color:var(--gold);}
+.mfoot{padding:14px 22px;display:flex;gap:8px;justify-content:flex-end;border-top:1px solid rgba(168,204,120,0.12);}
+.btn-cancel{background:transparent;border:1px solid rgba(168,204,120,0.2);color:#777;border-radius:7px;padding:8px 16px;font-family:'DM Sans',sans-serif;font-size:0.85rem;cursor:pointer;}
+.btn-cancel:hover{color:var(--cream);border-color:rgba(168,204,120,0.4);}
+.btn-save{background:var(--leaf);color:#fff;border:none;border-radius:7px;padding:8px 20px;font-family:'DM Sans',sans-serif;font-size:0.85rem;font-weight:600;cursor:pointer;}
+.btn-save:hover{background:var(--moss);}
+.btn-save:disabled{background:#333;cursor:not-allowed;}
+.btn-del{background:transparent;border:1px solid rgba(180,60,60,0.3);color:#c06060;border-radius:7px;padding:8px 14px;font-family:'DM Sans',sans-serif;font-size:0.82rem;cursor:pointer;margin-right:auto;}
+.btn-del:hover{background:rgba(180,60,60,0.1);}
+.empty-list{text-align:center;padding:40px 16px;color:#555;font-size:0.82rem;line-height:1.8;}
+.empty-list .ei{font-size:2.5rem;margin-bottom:10px;}
+.cfg-banner{background:rgba(180,100,30,0.15);border:1px solid rgba(180,100,30,0.4);border-radius:8px;padding:10px 14px;font-size:0.78rem;color:#e0a060;margin-bottom:14px;line-height:1.5;}
+.cfg-banner a{color:var(--sky);text-decoration:underline;}
+@media(max-width:640px){.sidebar{width:220px;}.frow{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🐒</div>
+  <div>
+    <h1>Tree Monkey Climber</h1>
+    <div class="sub">Your climbing tree registry</div>
+  </div>
+  <div class="hdr-right">
+    <div class="stats-pill">
+      <span><span class="sync-dot" id="syncDot"></span><b id="hTotal">0</b> trees</span>
+      <span>⭐ <b id="hAvg">—</b> avg fun</span>
+    </div>
+  </div>
+</header>
+
+<div class="app-body">
+  <div class="sidebar">
+    <div class="sb-top">
+      <div class="srch">
+        <span class="srch-ico">🔍</span>
+        <input type="text" id="sSearch" placeholder="Search species, notes…" oninput="renderList()">
+      </div>
+      <div class="flt-row">
+        <select id="sRank" onchange="renderList()">
+          <option value="">All Ranks</option>
+          <option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Expert</option>
+        </select>
+        <select id="sSort" onchange="renderList()">
+          <option value="date">Newest</option>
+          <option value="rank">By Rank</option>
+          <option value="fun">By Fun ⭐</option>
+        </select>
+      </div>
+    </div>
+    <div class="tree-list" id="treeList"></div>
+    <div class="sb-foot">
+      <button class="btn-add" id="btnPin" onclick="startPin()">📍 Pin a Tree on Map</button>
+    </div>
+  </div>
+
+  <div class="map-wrap" id="mapWrap">
+    <div id="map"></div>
+    <div class="loading-screen" id="loadingScreen">
+      <div class="loading-spinner"></div>
+      <p>Loading trees…</p>
+    </div>
+    <div class="map-hint" id="mapHint" style="opacity:0"></div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Modal -->
+<div class="overlay" id="overlay" onclick="bgClick(event)">
+  <div class="modal">
+    <div class="mhd">
+      <span>🌳</span>
+      <h2 id="mTitle">Log This Tree</h2>
+      <span class="coord-tag" id="mCoords"></span>
+      <button class="btn-x" onclick="closeModal()">✕</button>
+    </div>
+    <div class="mbody">
+
+      <!-- Config banner — only shown if API URL not set -->
+      <div class="cfg-banner" id="cfgBanner" style="display:none">
+        ⚠️ <strong>Setup needed:</strong> Open this file in a text editor and replace <code>YOUR_APPS_SCRIPT_URL</code> at the top of the &lt;script&gt; with your deployed Apps Script URL.
+        <a href="https://developers.google.com/apps-script/guides/web" target="_blank">Learn how →</a>
+      </div>
+
+      <div class="frow">
+        <div class="fg">
+          <label>Species <span class="opt">(optional)</span></label>
+          <input type="text" id="fSpecies" placeholder="e.g. White Oak">
+        </div>
+        <div class="fg">
+          <label>Location Note <span class="opt">(optional)</span></label>
+          <input type="text" id="fLocation" placeholder="e.g. Near the pond">
+        </div>
+      </div>
+
+      <div class="fg">
+        <label>Height <span class="opt">(ft, optional)</span></label>
+        <input type="number" id="fHeight" placeholder="e.g. 55" min="1">
+      </div>
+
+      <div class="fg">
+        <label>Overall Climbing Rank</label>
+        <select id="fRank">
+          <option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Expert</option>
+        </select>
+      </div>
+
+      <div class="rate-box">
+        <h4>📊 Difficulty Ratings — Rank / Entry Difficulty</h4>
+        <div class="cr">
+          <span class="cr-lbl">Footholds</span>
+          <select id="rrFoot"><option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Expert</option></select>
+          <span class="cr-sep">—</span>
+          <select id="rdFoot"><option>Easy</option><option>Intermediate</option><option>Advanced</option></select>
+        </div>
+        <div class="cr">
+          <span class="cr-lbl">Branch Reach</span>
+          <select id="rrBranch"><option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Expert</option></select>
+          <span class="cr-sep">—</span>
+          <select id="rdBranch"><option>Easy</option><option>Intermediate</option><option>Advanced</option></select>
+        </div>
+        <div class="cr">
+          <span class="cr-lbl">Bark Grip</span>
+          <select id="rrBark"><option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Expert</option></select>
+          <span class="cr-sep">—</span>
+          <select id="rdBark"><option>Easy</option><option>Intermediate</option><option>Advanced</option></select>
+        </div>
+        <div class="cr">
+          <span class="cr-lbl">Height Exposure</span>
+          <select id="rrHexp"><option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Expert</option></select>
+          <span class="cr-sep">—</span>
+          <select id="rdHexp"><option>Easy</option><option>Intermediate</option><option>Advanced</option></select>
+        </div>
+      </div>
+
+      <div class="fg">
+        <label>Fun Score <span class="opt">(optional)</span></label>
+        <div class="star-row">
+          <span class="star" data-v="1" onclick="setStar(1)">★</span>
+          <span class="star" data-v="2" onclick="setStar(2)">★</span>
+          <span class="star" data-v="3" onclick="setStar(3)">★</span>
+          <span class="star" data-v="4" onclick="setStar(4)">★</span>
+          <span class="star" data-v="5" onclick="setStar(5)">★</span>
+        </div>
+      </div>
+
+      <div class="fg">
+        <label>Tags <span class="opt">(comma-separated, optional)</span></label>
+        <input type="text" id="fTags" placeholder="e.g. rope-friendly, great view, shady">
+      </div>
+
+      <div class="fg">
+        <label>Climber's Notes <span class="opt">(optional)</span></label>
+        <textarea id="fNotes" placeholder="Approach tips, hazards, best route, gear…"></textarea>
+      </div>
+    </div>
+
+    <div class="mfoot">
+      <button class="btn-del" id="btnDel" style="display:none" onclick="deleteTree()">🗑 Remove</button>
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" id="btnSave" onclick="saveTree()">📍 Save Tree</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.leaflet-popup-content-wrapper{background:#1E1208!important;border:1px solid rgba(90,140,53,0.45)!important;color:#e8e0d4!important;border-radius:10px!important;box-shadow:0 8px 30px rgba(0,0,0,0.55)!important;}
+.leaflet-popup-tip{background:#1E1208!important;}
+.leaflet-popup-close-button{color:#777!important;font-size:16px!important;}
+.leaflet-popup-close-button:hover{color:#e8e0d4!important;}
+.leaflet-popup-content{margin:12px 16px!important;}
+.tree-popup{font-family:'DM Sans',sans-serif;min-width:180px;max-width:230px;color:#e8e0d4;}
+.tp-title{font-family:'Playfair Display',serif;font-size:14px;margin-bottom:3px;line-height:1.3;}
+.tp-loc{font-size:11px;color:#888;margin-bottom:7px;}
+.tp-rrow{display:flex;justify-content:space-between;font-size:11px;padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.07);}
+.tp-rl{color:#aaa;}.tp-rv{color:#ddd;}
+.tp-stars{color:#c8901e;font-size:13px;letter-spacing:2px;margin:5px 0 3px;}
+.tp-meta{font-size:11px;color:#888;margin-bottom:6px;}
+.tp-notes{font-size:11px;color:#aaa;font-style:italic;border-left:2px solid #5a8c35;padding-left:7px;margin:6px 0;}
+.tp-edit{margin-top:9px;text-align:right;}
+.tp-edit button{background:#5a8c35;border:none;color:#fff;border-radius:5px;padding:4px 10px;font-size:11px;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.tp-edit button:hover{background:#3d5c2a;}
+.monkey-pin{font-size:1.4rem;line-height:1;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 2px 5px rgba(0,0,0,0.55));}
+.pin-preview{filter:drop-shadow(0 0 8px rgba(90,140,53,0.9)) brightness(1.15);}
+</style>
+
+<script>
+// ╔══════════════════════════════════════════════════╗
+// ║  STEP 1: Paste your Apps Script URL below        ║
+// ╚══════════════════════════════════════════════════╝
+const API_URL = 'YOUR_APPS_SCRIPT_URL';
+
+// ─────────────────────────────────────────────────────
+const RANK_ORDER = ['Beginner','Intermediate','Advanced','Expert'];
+const RANK_ICON  = {Beginner:'🟢',Intermediate:'🟡',Advanced:'🟠',Expert:'🔴'};
+
+let trees    = [];
+let editId   = null;
+let starVal  = 0;
+let pendingLL= null;
+let pinMode  = false;
+let markers  = {};
+let prevMark = null;
+
+const configured = API_URL !== 'YOUR_APPS_SCRIPT_URL';
+
+/* ── TOAST ───────────────────────────────────────── */
+let toastTimer;
+function toast(msg, isErr=false){
+  const el=document.getElementById('toast');
+  el.textContent=msg;
+  el.className='toast show'+(isErr?' err':'');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),3200);
+}
+
+/* ── SYNC DOT ────────────────────────────────────── */
+function syncState(state){ // 'ok'|'busy'|'err'|'off'
+  const d=document.getElementById('syncDot');
+  d.className='sync-dot'+(state!=='off'?' '+state:'');
+}
+
+/* ── API ─────────────────────────────────────────── */
+async function apiFetch(params){
+  if(!configured) return null;
+  syncState('busy');
+  try{
+    const url=new URL(API_URL);
+    Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,v));
+    const r=await fetch(url.toString());
+    const j=await r.json();
+    syncState(j.ok?'ok':'err');
+    return j;
+  }catch(e){
+    syncState('err');
+    return null;
+  }
+}
+
+async function apiPost(body){
+  if(!configured) return null;
+  syncState('busy');
+  try{
+    const r=await fetch(API_URL,{
+      method:'POST',
+      body:JSON.stringify(body),
+      headers:{'Content-Type':'application/json'}
+    });
+    const j=await r.json();
+    syncState(j.ok?'ok':'err');
+    return j;
+  }catch(e){
+    syncState('err');
+    return null;
+  }
+}
+
+async function loadTrees(){
+  if(!configured){
+    document.getElementById('loadingScreen').classList.add('hidden');
+    syncState('off');
+    renderList(); updateHeader();
+    return;
+  }
+  const res=await apiFetch({action:'load'});
+  document.getElementById('loadingScreen').classList.add('hidden');
+  if(res?.ok){
+    trees=res.trees||[];
+    trees.forEach(addMarker);
+    renderList(); updateHeader();
+    // fit map to pins if any
+    if(trees.length){
+      const bounds=L.latLngBounds(trees.map(t=>[t.lat,t.lng]));
+      map.fitBounds(bounds,{padding:[40,40],maxZoom:15});
+    }
+  }else{
+    toast('Could not load trees from server.',true);
+    syncState('err');
+  }
+}
+
+/* ── MAP ─────────────────────────────────────────── */
+const map=L.map('map',{zoomControl:true});
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  attribution:'© <a href="https://openstreetmap.org">OpenStreetMap</a>',
+  maxZoom:19
+}).addTo(map);
+
+if(navigator.geolocation){
+  navigator.geolocation.getCurrentPosition(
+    p=>map.setView([p.coords.latitude,p.coords.longitude],14),
+    ()=>map.setView([43.155,-77.615],13)
+  );
+}else{ map.setView([43.155,-77.615],13); }
+
+/* Right-click drag to pan */
+(function(){
+  let rDrag=false,rLast=null;
+  const el=document.getElementById('map');
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('mousedown',e=>{
+    if(e.button!==2)return;
+    e.preventDefault();rDrag=true;rLast={x:e.clientX,y:e.clientY};el.style.cursor='grabbing';
+  });
+  window.addEventListener('mousemove',e=>{
+    if(!rDrag||!rLast)return;
+    map.panBy([-(e.clientX-rLast.x),-(e.clientY-rLast.y)],{animate:false});
+    rLast={x:e.clientX,y:e.clientY};
+  });
+  window.addEventListener('mouseup',e=>{
+    if(e.button!==2)return;rDrag=false;rLast=null;el.style.cursor='';
+  });
+})();
+
+function makeIcon(rank,preview=false){
+  return L.divIcon({
+    className:'',
+    html:`<div class="monkey-pin${preview?' pin-preview':''}">${RANK_ICON[rank]||'🌳'}🌳</div>`,
+    iconSize:[36,36],iconAnchor:[18,34],popupAnchor:[0,-36]
+  });
+}
+
+function popupHtml(t){
+  const cats={foot:'Footholds',branch:'Branch Reach',bark:'Bark Grip',hexp:'Height Exposure'};
+  const rows=Object.entries(cats).map(([k,l])=>{
+    const r=t.ratings?.[k]; if(!r)return '';
+    return `<div class="tp-rrow"><span class="tp-rl">${l}</span><span class="tp-rv">${r.rank} — ${r.diff}</span></div>`;
+  }).join('');
+  const stars=t.fun?'★'.repeat(t.fun)+'☆'.repeat(5-t.fun):'';
+  const label=t.species||(t.location?`📍 ${t.location}`:`${parseFloat(t.lat).toFixed(5)}, ${parseFloat(t.lng).toFixed(5)}`);
+  return `<div class="tree-popup">
+    <div class="tp-title">${label}</div>
+    ${t.location&&t.species?`<div class="tp-loc">📍 ${t.location}</div>`:''}
+    ${rows}
+    ${stars?`<div class="tp-stars">${stars}</div>`:''}
+    ${t.height?`<div class="tp-meta">📏 ${t.height} ft</div>`:''}
+    ${t.notes?`<div class="tp-notes">${t.notes}</div>`:''}
+    <div class="tp-edit"><button onclick="openEdit('${t.id}')">✏️ Edit</button></div>
+  </div>`;
+}
+
+function addMarker(t){
+  if(markers[t.id])markers[t.id].remove();
+  const m=L.marker([parseFloat(t.lat),parseFloat(t.lng)],{icon:makeIcon(t.rank)})
+    .bindPopup(popupHtml(t),{maxWidth:260}).addTo(map);
+  m.on('click',()=>highlightItem(t.id));
+  markers[t.id]=m;
+}
+function removeMarker(id){ if(markers[id]){markers[id].remove();delete markers[id];} }
+
+/* ── PIN MODE ────────────────────────────────────── */
+const hint=document.getElementById('mapHint');
+const mapW=document.getElementById('mapWrap');
+function showHint(msg){hint.textContent=msg;hint.style.opacity='1';}
+function hideHint(){setTimeout(()=>{hint.style.opacity='0';},2500);}
+
+function startPin(){
+  if(!configured){toast('Set up your API URL first — see the banner in the form.',true);openModal(null,null);return;}
+  pinMode=true;mapW.classList.add('pinning-cursor');
+  showHint('📍 Click the map to place your tree pin…');
+}
+function endPin(){
+  pinMode=false;mapW.classList.remove('pinning-cursor');
+  if(prevMark){prevMark.remove();prevMark=null;}
+  hideHint();
+}
+
+map.on('click',function(e){
+  if(!pinMode)return;
+  pendingLL=e.latlng;
+  if(prevMark)prevMark.remove();
+  prevMark=L.marker([e.latlng.lat,e.latlng.lng],{
+    icon:L.divIcon({className:'',html:'<div class="monkey-pin pin-preview">📍</div>',iconSize:[32,32],iconAnchor:[16,30]})
+  }).addTo(map);
+  openModal(null,e.latlng);
+});
+
+/* ── MODAL ───────────────────────────────────────── */
+function openModal(id,ll){
+  editId=id;
+  const t=id?trees.find(x=>x.id===id):null;
+  document.getElementById('mTitle').textContent=t?'Edit Tree':'Log This Tree';
+  document.getElementById('btnDel').style.display=t?'inline-flex':'none';
+  document.getElementById('cfgBanner').style.display=configured?'none':'block';
+
+  const loc=ll||(t?{lat:t.lat,lng:t.lng}:null);
+  document.getElementById('mCoords').textContent=loc
+    ?`${parseFloat(loc.lat).toFixed(5)}, ${parseFloat(loc.lng).toFixed(5)}`:'';
+
+  document.getElementById('fSpecies').value = t?.species||'';
+  document.getElementById('fLocation').value= t?.location||'';
+  document.getElementById('fHeight').value  = t?.height||'';
+  document.getElementById('fTags').value    = Array.isArray(t?.tags)?(t.tags).join(', '):'';
+  document.getElementById('fNotes').value   = t?.notes||'';
+  document.getElementById('fRank').value    = t?.rank||'Beginner';
+  setStar(parseInt(t?.fun)||0);
+
+  ['Foot','Branch','Bark','Hexp'].forEach(c=>{
+    const k=c.toLowerCase();
+    document.getElementById('rr'+c).value=t?.ratings?.[k]?.rank||'Beginner';
+    document.getElementById('rd'+c).value=t?.ratings?.[k]?.diff||'Easy';
+  });
+
+  document.getElementById('overlay').classList.add('open');
+}
+
+function openEdit(id){ map.closePopup(); openModal(id,null); }
+window.openEdit=openEdit;
+
+function closeModal(){
+  document.getElementById('overlay').classList.remove('open');
+  endPin(); editId=null; pendingLL=null;
+}
+function bgClick(e){ if(e.target===document.getElementById('overlay'))closeModal(); }
+
+/* ── STARS ───────────────────────────────────────── */
+function setStar(n){
+  starVal=n;
+  document.querySelectorAll('.star').forEach(s=>s.classList.toggle('lit',parseInt(s.dataset.v)<=n));
+}
+
+/* ── SAVE ────────────────────────────────────────── */
+async function saveTree(){
+  const lat=pendingLL?.lat??trees.find(t=>t.id===editId)?.lat;
+  const lng=pendingLL?.lng??trees.find(t=>t.id===editId)?.lng;
+  if(lat==null||lng==null){toast('Click the map first to set a pin.',true);return;}
+  if(!configured){toast('Add your API URL to enable saving.',true);return;}
+
+  const ratings={
+    foot:  {rank:document.getElementById('rrFoot').value,   diff:document.getElementById('rdFoot').value},
+    branch:{rank:document.getElementById('rrBranch').value, diff:document.getElementById('rdBranch').value},
+    bark:  {rank:document.getElementById('rrBark').value,   diff:document.getElementById('rdBark').value},
+    hexp:  {rank:document.getElementById('rrHexp').value,   diff:document.getElementById('rdHexp').value}
+  };
+  const tags=document.getElementById('fTags').value.split(',').map(x=>x.trim()).filter(Boolean);
+
+  const tree={
+    id:      editId||Date.now().toString(),
+    lat,lng,
+    species: document.getElementById('fSpecies').value.trim(),
+    location:document.getElementById('fLocation').value.trim(),
+    height:  document.getElementById('fHeight').value.trim(),
+    rank:    document.getElementById('fRank').value,
+    fun:     starVal,
+    ratings, tags,
+    notes:   document.getElementById('fNotes').value.trim(),
+    date:    editId?trees.find(t=>t.id===editId)?.date:new Date().toISOString()
+  };
+
+  setBusy(true);
+  const res=await apiPost({action:'save',tree});
+  setBusy(false);
+
+  if(res?.ok){
+    if(editId){ const i=trees.findIndex(t=>t.id===editId); trees[i]=tree; }
+    else trees.unshift(tree);
+    addMarker(tree);
+    closeModal(); renderList(); updateHeader();
+    toast('🌳 Tree saved!');
+  }else{
+    toast('Save failed — check your API URL.',true);
+  }
+}
+
+/* ── DELETE ──────────────────────────────────────── */
+async function deleteTree(){
+  if(!confirm('Remove this tree?'))return;
+  setBusy(true);
+  const res=await apiPost({action:'delete',id:editId});
+  setBusy(false);
+  if(res?.ok){
+    removeMarker(editId);
+    trees=trees.filter(t=>t.id!==editId);
+    closeModal(); renderList(); updateHeader();
+    toast('Tree removed.');
+  }else{
+    toast('Delete failed.',true);
+  }
+}
+
+function setBusy(on){
+  document.getElementById('btnSave').disabled=on;
+  document.getElementById('btnSave').textContent=on?'Saving…':'📍 Save Tree';
+}
+
+/* ── LIST ────────────────────────────────────────── */
+function renderList(){
+  const srch=document.getElementById('sSearch').value.toLowerCase();
+  const rankF=document.getElementById('sRank').value;
+  const sortF=document.getElementById('sSort').value;
+
+  let list=trees.filter(t=>{
+    const txt=[t.species,t.location,...(Array.isArray(t.tags)?t.tags:[]),t.notes].join(' ').toLowerCase();
+    if(srch&&!txt.includes(srch))return false;
+    if(rankF&&t.rank!==rankF)return false;
+    return true;
+  });
+
+  if(sortF==='rank') list.sort((a,b)=>RANK_ORDER.indexOf(a.rank)-RANK_ORDER.indexOf(b.rank));
+  else if(sortF==='fun') list.sort((a,b)=>(b.fun||0)-(a.fun||0));
+
+  const el=document.getElementById('treeList');
+  if(!list.length){
+    el.innerHTML=`<div class="empty-list"><div class="ei">🌲</div>
+      ${trees.length===0
+        ?(!configured?'Set up your API URL,<br>then click <b>Pin a Tree on Map</b>!':'No trees yet!<br>Click <b>Pin a Tree on Map</b><br>to log your first climb.')
+        :'No matches found.'}</div>`;
+    return;
+  }
+
+  el.innerHTML=list.map(t=>{
+    const label=t.species||(t.location?t.location:`${parseFloat(t.lat).toFixed(4)}, ${parseFloat(t.lng).toFixed(4)}`);
+    const date=t.date?new Date(t.date).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
+    const stars=t.fun?'★'.repeat(parseInt(t.fun)):'';
+    return `<div class="ti" id="li-${t.id}" onclick="flyTo('${t.id}')">
+      <div class="ti-top">
+        <div>
+          <div class="ti-name">${RANK_ICON[t.rank]||'🌳'} ${label}</div>
+          ${t.location&&t.species?`<div class="ti-loc">📍 ${t.location}</div>`:''}
+        </div>
+        <span class="rk rk-${t.rank}">${t.rank}</span>
+      </div>
+      <div class="ti-meta">
+        ${t.height?`<span>📏 ${t.height}ft</span>`:''}
+        ${stars?`<span class="ti-stars">${stars}</span>`:''}
+        ${date?`<span>${date}</span>`:''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function flyTo(id){
+  const t=trees.find(x=>x.id===id); if(!t)return;
+  map.flyTo([parseFloat(t.lat),parseFloat(t.lng)],16,{duration:1});
+  setTimeout(()=>markers[id]?.openPopup(),900);
+  highlightItem(id);
+}
+
+function highlightItem(id){
+  document.querySelectorAll('.ti').forEach(e=>e.classList.remove('active'));
+  document.getElementById('li-'+id)?.classList.add('active');
+}
+
+/* ── HEADER ──────────────────────────────────────── */
+function updateHeader(){
+  document.getElementById('hTotal').textContent=trees.length;
+  const funs=trees.filter(t=>parseInt(t.fun)>0).map(t=>parseInt(t.fun));
+  const avg=funs.length?(funs.reduce((a,b)=>a+b,0)/funs.length).toFixed(1):'—';
+  document.getElementById('hAvg').textContent=avg==='—'?'—':`${avg}★`;
+}
+
+/* ── INIT ────────────────────────────────────────── */
+document.addEventListener('keydown',e=>{ if(e.key==='Escape')closeModal(); });
+loadTrees();
+</script>
+</body>
+</html>
